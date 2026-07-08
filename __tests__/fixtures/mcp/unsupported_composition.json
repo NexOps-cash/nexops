@@ -1,0 +1,30 @@
+{
+  "request_id": "req-unsupported",
+  "type": "unsupported_composition",
+  "data": {
+    "composition_support": {
+      "status": "unsupported",
+      "reason": "This contract composition is not production-supported yet.",
+      "detail": "Detected capabilities: treasury, weighted_multisig, linear_decay",
+      "guidance": "Generation would collapse to vault and drop weighted multisig modules.",
+      "detected_capabilities": ["treasury", "weighted_multisig", "linear_decay"],
+      "selected_modules": ["VaultModule", "WeightedMultisigModule", "LinearThresholdModule"],
+      "effective_mode": "vault",
+      "suppressed_modules": ["WeightedMultisigModule", "LinearThresholdModule"],
+      "supported_subset": ["2-of-3 escrow", "Multisig wallet", "Vault"],
+      "suggestions": [
+        {
+          "id": "vault",
+          "label": "Vault",
+          "description": "Staged withdrawal vault.",
+          "prompt_example": "Create a vault with delayed withdrawal after 7 days",
+          "capabilities": ["vault"]
+        }
+      ],
+      "can_save_spec": true,
+      "can_proceed": false,
+      "capability_conflicts": []
+    },
+    "session_id": "test-session-1"
+  }
+}

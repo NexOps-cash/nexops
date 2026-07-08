@@ -1,0 +1,19 @@
+{
+  "request_id": "req-needs-input",
+  "type": "needs_input",
+  "data": {
+    "session_id": "sess-guided-1",
+    "clarification_plan": {
+      "questions": [
+        { "field": "threshold", "label": "Signature threshold", "type": "number" },
+        { "field": "signers", "label": "Signers (comma-separated)", "type": "text" }
+      ]
+    },
+    "specification": {
+      "intent": "2 of 3 escrow",
+      "capabilities": [{ "name": "escrow", "parameters": {} }],
+      "parameters": {},
+      "status": "needs_input"
+    }
+  }
+}

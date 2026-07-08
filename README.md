@@ -33,6 +33,16 @@ NexOps is built on a modular "Nexus" architecture that prioritizes security and 
 - **Blockchain Interface**: Direct integration with `libauth` and `electrum-cash` for robust network interactions and hardware wallet compatibility.
 - **🔐 Privacy-First Security**: User API keys for BYOK are stored exclusively in `localStorage` and sent over encrypted channels only for request fulfillment.
 
+### MCP contract generation (Project Workspace)
+
+The IDE connects to **nexops-mcp** over WebSocket (`VITE_BACKEND_URL/ws/generate`, default `http://localhost:3000`).
+
+- **Fast Generate** (default): `action: generate` with `interactive: false`
+- **Design with NexOps**: guided `spec_turn` → `spec_review` → `spec_confirm` → `generate`
+- **Composition support** is rendered verbatim from API `composition_support` — the frontend does not maintain a local pattern matrix
+
+TypeScript types in `types/mcp.ts` extend `FRONTEND_INTEGRATION.md` §8–9 with backend fields (`guidance`, `suggested_default`, `planning_report`, etc.) until the backend doc is updated.
+
 ---
 
 ## 🛠️ Tech Stack

@@ -1,0 +1,21 @@
+{
+  "request_id": "req-fixture-spec-turn",
+  "type": "spec_turn",
+  "data": {
+    "message": "I need a few more details to build this safely.",
+    "specification": {
+      "intent": "Create a treasury with weighted multisig",
+      "capabilities": [
+        { "name": "treasury", "parameters": {} },
+        { "name": "weighted_multisig", "parameters": {} }
+      ],
+      "parameters": {},
+      "status": "needs_input"
+    },
+    "still_missing": ["holders", "weights", "initial_threshold"],
+    "is_complete": false,
+    "session_id": "test-session-1",
+    "progress": "3 of 7 fields confirmed",
+    "suggested_default": { "initial_threshold": 50 }
+  }
+}
