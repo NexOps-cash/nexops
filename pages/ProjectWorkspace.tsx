@@ -23,9 +23,6 @@ import {
 } from '../services/blockchainService';
 import { auditSmartContract, fixSmartContract, editSmartContract, chatWithAssistant, explainSmartContract } from '../services/groqService';
 import { websocketService } from '../services/websocketService';
-import { useGenerationSession } from '../hooks/useGenerationSession';
-import type { GenerateSuccessData } from '../types/mcp';
-import { architectMessageForChat } from '../utils/specFieldParsing';
 import { compileCashScript } from '../services/compilerService';
 import { UTXO } from '../services/blockchainService';
 import { ContractArtifact } from '../types';
@@ -486,103 +483,6 @@ export const ProjectWorkspace: React.FC<ProjectWorkspaceProps> = ({
 
     const hasAutoLoadedRef = useRef(false);
 
-    const applyGenerationSuccess = (data: GenerateSuccessData) => {
-        const { code, contract_name, fallback_used, metadata } = data;
-        const fileName = `${contract_name || (activeFileNameRef.current?.split('.')[0] || 'Generated')}.cash`;
-        const isFallback = fallback_used === true;
-
-        if (isFallback) {
-            addLog('SYSTEM', `⚠ Template Loaded: ${contract_name}\n\nGuarded synthesis did not fully converge.\nA secure NexOps canonical structure was loaded.\n\nUse /edit to customize logic or add features`);
-        } else {
-            addLog('SYSTEM', `✅ Successfully generated the contract: ${contract_name}`);
-            if (metadata?.lint_soft_fail) {
-                addLog('SYSTEM', `⚠️ Synthesis converged with minor structural warnings. Review Audit for details.`);
-            }
-        }
-
-        const isAutoLoad = !hasAutoLoadedRef.current;
-
-        if (isAutoLoad) {
-            hasAutoLoadedRef.current = true;
-            const p = projectRef.current;
-            const updatedFiles = [...p.files];
-            const existingIndex = updatedFiles.findIndex(f => f.name === fileName);
-            if (existingIndex !== -1) {
-                updatedFiles[existingIndex] = { ...updatedFiles[existingIndex], content: code };
-            } else {
-                updatedFiles.push({ name: fileName, content: code, language: 'cashscript' });
-            }
-            onUpdateProject({
-                ...p,
-                files: updatedFiles,
-                contractCode: code,
-                lastModified: Date.now()
-            });
-            setOpenFileNames(prev => {
-                if (!prev.includes(fileName)) return [...prev, fileName];
-                return prev;
-            });
-            setActiveFileName(fileName);
-        }
-
-        const features = data.intent_model?.features?.join(', ') || '';
-        const softFailText = metadata?.lint_soft_fail
-            ? "\n\n⚠️ Synthesis converged with minor structural warnings. Review Audit for details."
-            : '';
-
-        setChatHistory(prev => {
-            const newHistory = [...prev];
-            const lastMsg = newHistory[newHistory.length - 1];
-            const successMsg: ChatMessage = {
-                role: 'model',
-                text: isFallback
-                    ? `⚠ Template Loaded: ${contract_name}\n\nGuarded synthesis did not fully converge.\nA secure NexOps canonical structure was loaded.\n\nUse /edit to customize logic or add features`
-                    : `✅ Successfully generated the contract: ${contract_name}\n\nThe contract passed with the following features: ${features}.${softFailText}`,
-                fileUpdates: isAutoLoad ? undefined : [{ name: fileName, content: code }],
-                isApplied: isAutoLoad,
-                type: 'generate'
-            };
-
-            if (lastMsg && lastMsg.role === 'model' && lastMsg.isProgress) {
-                newHistory[newHistory.length - 1] = successMsg;
-                return newHistory;
-            }
-            return [...prev, successMsg];
-        });
-        setIsChatting(false);
-    };
-
-    const generation = useGenerationSession({
-        byokSettings,
-        onSuccess: applyGenerationSuccess,
-        onSpecTurn: (data) => {
-            const text = architectMessageForChat(data.message, data.progress);
-            setChatHistory((prev) => {
-                const last = prev[prev.length - 1];
-                if (last?.role === 'model' && last.text === text) return prev;
-                return [...prev, { role: 'model', text, type: 'chat' }];
-            });
-            setIsChatting(false);
-        },
-        onError: (code, message) => {
-            setChatHistory(prev => {
-                const newHistory = [...prev];
-                const lastMsg = newHistory[newHistory.length - 1];
-                const errorMsg: ChatMessage = {
-                    role: 'model',
-                    text: `❌ ERROR: ${code}\n${message}`,
-                    type: 'chat'
-                };
-                if (lastMsg && lastMsg.role === 'model' && lastMsg.isProgress) {
-                    newHistory[newHistory.length - 1] = errorMsg;
-                    return newHistory;
-                }
-                return [...prev, errorMsg];
-            });
-            setIsChatting(false);
-        },
-    });
-
     // WebSocket Setup
     // Keyboard shortcuts
     useEffect(() => {
@@ -599,41 +499,138 @@ export const ProjectWorkspace: React.FC<ProjectWorkspaceProps> = ({
     useEffect(() => {
         const handleConnected = () => setIsWsConnected(true);
         const handleDisconnected = () => setIsWsConnected(false);
+        const handleMessage = (data: any) => {
+            if (data.type === 'update') {
+                const progressText = `[${data.stage}] ${data.message} (Attempt: ${data.attempt || 1})`;
+
+                // Consolidate progress updates into a single overriding message
+                setChatHistory(prev => {
+                    const newHistory = [...prev];
+                    const lastMsg = newHistory[newHistory.length - 1];
+
+                    if (lastMsg && lastMsg.role === 'model' && lastMsg.isProgress) {
+                        // Override previous update
+                        newHistory[newHistory.length - 1] = {
+                            ...lastMsg,
+                            text: progressText,
+                            stage: data.stage
+                        };
+                        return newHistory;
+                    } else {
+                        // Create first update message
+                        return [...prev, {
+                            role: 'model',
+                            text: progressText,
+                            isProgress: true,
+                            stage: data.stage
+                        }];
+                    }
+                });
+                addLog('SYSTEM', progressText);
+            } else if (data.type === 'success') {
+                const { code, contract_name, toll_gate, fallback_used, metadata } = data.data;
+                const fileName = `${contract_name || (activeFileNameRef.current?.split('.')[0] || 'Generated')}.cash`;
+                const isFallback = fallback_used === true;
+
+                console.log("✅ Synthesis Success Processing:", { fileName, codeLength: code.length });
+                if (isFallback) {
+                    addLog('SYSTEM', `⚠ Template Loaded: ${contract_name}\n\nGuarded synthesis did not fully converge.\nA secure NexOps canonical structure was loaded.\n\nUse /edit to customize logic or add features`);
+                } else {
+                    addLog('SYSTEM', `✅ Successfully generated the contract: ${contract_name}`);
+                    if (metadata?.lint_soft_fail) {
+                        addLog('SYSTEM', `⚠️ Synthesis converged with minor structural warnings. Review Audit for details.`);
+                    }
+                }
+
+                const isAutoLoad = !hasAutoLoadedRef.current;
+
+                if (isAutoLoad) {
+                    hasAutoLoadedRef.current = true;
+                    // Auto apply update so users don't have to manually insert the first time
+                    const p = projectRef.current;
+                    const updatedFiles = [...p.files];
+                    const existingIndex = updatedFiles.findIndex(f => f.name === fileName);
+                    if (existingIndex !== -1) {
+                        updatedFiles[existingIndex] = { ...updatedFiles[existingIndex], content: code };
+                    } else {
+                        updatedFiles.push({ name: fileName, content: code, language: 'cashscript' });
+                    }
+                    onUpdateProject({
+                        ...p,
+                        files: updatedFiles,
+                        contractCode: code,
+                        lastModified: Date.now()
+                    });
+                    setOpenFileNames(prev => {
+                        if (!prev.includes(fileName)) return [...prev, fileName];
+                        return prev;
+                    });
+                    setActiveFileName(fileName);
+                }
+
+                setChatHistory(prev => {
+                    const newHistory = [...prev];
+                    const lastMsg = newHistory[newHistory.length - 1];
+                    // USE CONSOLIDATED FALLBACK FLAG
+                    const isFallbackFinal = isFallback;
+                    const softFailText = metadata?.lint_soft_fail
+                        ? "\n\n⚠️ Synthesis converged with minor structural warnings. Review Audit for details."
+                        : "";
+
+                    const successMsg: ChatMessage = {
+                        role: 'model',
+                        text: isFallbackFinal
+                            ? `⚠ Template Loaded: ${contract_name}\n\nGuarded synthesis did not fully converge.\nA secure NexOps canonical structure was loaded.\n\nUse /edit to customize logic or add features`
+                            : `✅ Successfully generated the contract: ${contract_name}\n\nThe contract passed with the following features: ${data.data.intent_model.features.join(', ')}.${softFailText}`,
+                        fileUpdates: isAutoLoad ? undefined : [{ name: fileName, content: code }],
+                        isApplied: isAutoLoad,
+                        type: 'generate'
+                    };
+
+                    if (lastMsg && lastMsg.role === 'model' && lastMsg.isProgress) {
+                        // Replace progress with success
+                        newHistory[newHistory.length - 1] = successMsg;
+                        return newHistory;
+                    }
+                    return [...prev, successMsg];
+                });
+                setIsChatting(false);
+            } else if (data.type === 'error') {
+                const { code, message, details } = data.error;
+                setChatHistory(prev => {
+                    const newHistory = [...prev];
+                    const lastMsg = newHistory[newHistory.length - 1];
+                    const errorMsg: ChatMessage = {
+                        role: 'model',
+                        text: `❌ ERROR: ${code}\n${message}${details ? `\n\nDetails: ${details}` : ''}`,
+                        type: 'chat'
+                    };
+
+                    if (lastMsg && lastMsg.role === 'model' && lastMsg.isProgress) {
+                        // Replace progress with error
+                        newHistory[newHistory.length - 1] = errorMsg;
+                        return newHistory;
+                    }
+                    return [...prev, errorMsg];
+                });
+                setIsChatting(false);
+            }
+        };
 
         websocketService.on('connected', handleConnected);
         websocketService.on('disconnected', handleDisconnected);
+        websocketService.on('message', handleMessage);
+
         websocketService.connect();
 
         return () => {
             websocketService.off('connected', handleConnected);
             websocketService.off('disconnected', handleDisconnected);
+            websocketService.off('message', handleMessage);
         };
+        // Intentionally stable: do not depend on isWsConnected or activeFileName — those caused listener churn
+        // and flaky MCP state. Use activeFileNameRef inside handleMessage for latest file name.
     }, []);
-
-    useEffect(() => {
-        const update = generation.session.progressUpdate;
-        if (!update || !generation.session.generateInFlight) return;
-        const progressText = `[${update.stage}] ${update.message} (Attempt: ${update.attempt || 1})`;
-        setChatHistory(prev => {
-            const newHistory = [...prev];
-            const lastMsg = newHistory[newHistory.length - 1];
-            if (lastMsg && lastMsg.role === 'model' && lastMsg.isProgress) {
-                newHistory[newHistory.length - 1] = {
-                    ...lastMsg,
-                    text: progressText,
-                    stage: update.stage,
-                };
-                return newHistory;
-            }
-            return [...prev, {
-                role: 'model',
-                text: progressText,
-                isProgress: true,
-                stage: update.stage,
-            }];
-        });
-        addLog('SYSTEM', progressText);
-    }, [generation.session.progressUpdate, generation.session.generateInFlight]);
 
     // -- Handlers --
 
@@ -898,12 +895,11 @@ export const ProjectWorkspace: React.FC<ProjectWorkspaceProps> = ({
         setIsChatting(true);
 
         const isGenerateCommand = msgToSend.trim().startsWith('/generate');
-        const isDesignCommand = msgToSend.trim().startsWith('/design');
         const isEditCommand = msgToSend.trim().startsWith('/edit');
         const isAuditCommand = msgToSend.trim().startsWith('/audit');
         const isRepairCommand = msgToSend.trim().startsWith('/repair');
 
-        if ((isGenerateCommand || isDesignCommand || isEditCommand || isAuditCommand || isRepairCommand) && !isWsConnected) {
+        if ((isGenerateCommand || isEditCommand || isAuditCommand || isRepairCommand) && !isWsConnected) {
             setChatHistory(prev => [...prev, {
                 role: 'model',
                 text: "Connect your AI key in Settings (BYOK) to use slash commands like /audit and /fix.",
@@ -913,39 +909,17 @@ export const ProjectWorkspace: React.FC<ProjectWorkspaceProps> = ({
             return;
         }
 
-        const intentMessage = isGenerateCommand
-            ? msgToSend.replace('/generate', '').trim()
-            : isDesignCommand
-                ? msgToSend.replace('/design', '').trim()
-                : msgToSend;
+        const intentMessage = isGenerateCommand ? msgToSend.replace('/generate', '').trim() : msgToSend;
         const editInstruction = isEditCommand ? msgToSend.replace('/edit', '').trim() : '';
 
         if (isGenerateCommand) {
             setLastGeneratedIntent(intentMessage);
-            const started = generation.startFastGenerate(intentMessage);
-            if (!started) {
-                setChatHistory(prev => [...prev, {
-                    role: 'model',
-                    text: 'MCP WebSocket is not connected. Reconnect and try again.',
-                    type: 'chat',
-                }]);
-                setIsChatting(false);
-            }
-            return;
-        }
-
-        if (isDesignCommand) {
-            setLastGeneratedIntent(intentMessage);
-            generation.lastIntentRef.current = intentMessage;
-            const started = generation.startGuided(intentMessage);
-            if (!started) {
-                setChatHistory(prev => [...prev, {
-                    role: 'model',
-                    text: 'MCP WebSocket is not connected. Reconnect and try again.',
-                    type: 'chat',
-                }]);
-                setIsChatting(false);
-            }
+            websocketService.sendIntent(intentMessage, chatHistory.map(h => ({ role: h.role, content: h.text })), {
+                groq_key: byokSettings.provider === 'groq' ? byokSettings.apiKey : '',
+                openrouter_key: byokSettings.provider === 'openrouter' ? byokSettings.apiKey : '',
+                security_level: 'high',
+                use_rag: false
+            });
             return;
         }
 
@@ -961,18 +935,6 @@ export const ProjectWorkspace: React.FC<ProjectWorkspaceProps> = ({
                 setChatHistory(prev => [...prev, { role: 'model', text: "No vulnerabilities found to repair.", type: 'chat' }]);
                 setIsChatting(false);
             }
-            return;
-        }
-
-        if (!isEditCommand && !isAuditCommand && generation.session.mode === 'guided') {
-            if (generation.session.phase === 'clarifying') {
-                generation.submitSpecTurnMessage(msgToSend);
-                return;
-            }
-            setLastGeneratedIntent(msgToSend);
-            generation.lastIntentRef.current = msgToSend;
-            const started = generation.startGuided(msgToSend);
-            if (!started) setIsChatting(false);
             return;
         }
 
@@ -1548,39 +1510,6 @@ export const ProjectWorkspace: React.FC<ProjectWorkspaceProps> = ({
             draftInput={chatDraft}
             isWsConnected={isWsConnected}
             byokSettings={byokSettings}
-            generationSession={generation.session}
-            generationMode={generation.session.mode}
-            onGenerationModeChange={generation.setMode}
-            onSubmitSpecAnswers={(answers) => {
-                setIsChatting(true);
-                generation.submitSpecTurnAnswers(answers);
-            }}
-            onSubmitSpecMessage={(message) => {
-                setIsChatting(true);
-                generation.submitSpecTurnMessage(message);
-            }}
-            onSubmitNeedsInput={(answers) => {
-                setIsChatting(true);
-                generation.submitNeedsInput(answers);
-            }}
-            onConfirmReview={() => {
-                generation.confirmSpec(false);
-            }}
-            onModifySpec={generation.modifySpec}
-            onSaveSpecOnly={() => {
-                generation.confirmSpec(true);
-                toast.success('Specification saved. Generation for this composition may not be supported yet.');
-                setIsChatting(false);
-            }}
-            onPickSuggestion={(prompt) => {
-                generation.pickSuggestion(prompt);
-                setChatHistory(prev => [...prev, { role: 'user', text: prompt }]);
-                setIsChatting(true);
-            }}
-            onConfirmExperimental={() => {
-                generation.confirmExperimental();
-            }}
-            onCancelExperimental={generation.resetSession}
         />
     );
 

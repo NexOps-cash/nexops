@@ -8,8 +8,6 @@ import { ContractExplanation } from '../services/groqService';
 import { AuditReport, Vulnerability, BYOKSettings } from '../types';
 import { websocketService } from '../services/websocketService';
 import { useInfraHealth } from '../contexts/InfraHealthContext';
-import { GenerationModeBar, GenerationPanels } from './generation';
-import type { SessionState, GenerationMode } from '../types/mcp';
 
 interface ChatMessage {
     role: 'user' | 'model';
@@ -37,35 +35,11 @@ interface AIPanelProps {
     onToggleExternal?: (val: boolean) => void;
     isWsConnected?: boolean;
     byokSettings?: BYOKSettings;
-    generationSession?: SessionState;
-    generationMode?: GenerationMode;
-    onGenerationModeChange?: (mode: GenerationMode) => void;
-    onSubmitSpecAnswers?: (answers: Record<string, unknown>) => void;
-    onSubmitSpecMessage?: (message: string) => void;
-    onSubmitNeedsInput?: (answers: Record<string, unknown>) => void;
-    onConfirmReview?: () => void;
-    onModifySpec?: () => void;
-    onSaveSpecOnly?: () => void;
-    onPickSuggestion?: (prompt: string) => void;
-    onConfirmExperimental?: () => void;
-    onCancelExperimental?: () => void;
 }
 
 export const AIPanel: React.FC<AIPanelProps> = ({
     history, onSend, isBusy, onApply, onAccept, onReject, onFixVulnerability, draftInput,
-    useExternalGenerator = false, onToggleExternal, isWsConnected = false, byokSettings,
-    generationSession,
-    generationMode = 'fast',
-    onGenerationModeChange,
-    onSubmitSpecAnswers,
-    onSubmitSpecMessage,
-    onSubmitNeedsInput,
-    onConfirmReview,
-    onModifySpec,
-    onSaveSpecOnly,
-    onPickSuggestion,
-    onConfirmExperimental,
-    onCancelExperimental,
+    useExternalGenerator = false, onToggleExternal, isWsConnected = false, byokSettings
 }) => {
     const infra = useInfraHealth();
     const backendUrl = (import.meta.env.VITE_BACKEND_URL as string | undefined)?.trim();
@@ -76,7 +50,7 @@ export const AIPanel: React.FC<AIPanelProps> = ({
     const scrollRef = useRef<HTMLDivElement>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-    const availableCommands = ['/generate', '/design', '/edit', '/audit', '/repair'];
+    const availableCommands = ['/generate', '/edit', '/audit', '/repair'];
 
     // Update input when draftInput changes
     useEffect(() => {
@@ -355,33 +329,10 @@ export const AIPanel: React.FC<AIPanelProps> = ({
                         </div>
                     </div>
                 ))}
-                {generationSession && generationSession.phase !== 'idle' && onSubmitSpecAnswers && (
-                    <div className="p-3 border-t border-[#1a1a1a]">
-                        <GenerationPanels
-                            session={generationSession}
-                            onSubmitSpecAnswers={onSubmitSpecAnswers}
-                            onSubmitSpecMessage={onSubmitSpecMessage || (() => {})}
-                            onSubmitNeedsInput={onSubmitNeedsInput || (() => {})}
-                            onConfirmReview={onConfirmReview || (() => {})}
-                            onModifySpec={onModifySpec || (() => {})}
-                            onSaveSpecOnly={onSaveSpecOnly || (() => {})}
-                            onPickSuggestion={onPickSuggestion || (() => {})}
-                            onConfirmExperimental={onConfirmExperimental || (() => {})}
-                            onCancelExperimental={onCancelExperimental || (() => {})}
-                        />
-                    </div>
-                )}
             </div>
 
             {/* Command Bar */}
-            <div className="p-3 bg-[#0d0d0d] border-t border-[#2a2a2a] relative space-y-2">
-                {onGenerationModeChange && isWsConnected && (
-                    <GenerationModeBar
-                        mode={generationMode}
-                        onModeChange={onGenerationModeChange}
-                        disabled={isBusy}
-                    />
-                )}
+            <div className="p-3 bg-[#0d0d0d] border-t border-[#2a2a2a] relative">
                 {showCommands && (
                     <div className="absolute bottom-full left-3 right-3 mb-2 bg-[#151515] border border-[#2a2a2a] rounded-md shadow-2xl overflow-hidden z-50">
                         {filteredCommands.map((cmd, idx) => (
@@ -395,7 +346,7 @@ export const AIPanel: React.FC<AIPanelProps> = ({
                                     <span className="font-bold">{cmd}</span>
                                 </div>
                                 <span className="text-[10px] opacity-40 italic">
-                                    {cmd === '/generate' ? 'fast generate' : cmd === '/design' ? 'guided spec' : cmd === '/edit' ? 'modify contract' : cmd.slice(1)}
+                                    {cmd === '/generate' ? 'create new contract' : 'modify existing contract'}
                                 </span>
                             </div>
                         ))}
@@ -445,7 +396,7 @@ export const AIPanel: React.FC<AIPanelProps> = ({
                     <span className="text-[9px] text-gray-600">Enter to submit, Shift+Enter for newline</span>
                     {isWsConnected && (
                         <span className="text-[9px] text-nexus-cyan/80 font-medium">
-                            <code className="bg-nexus-cyan/10 px-1 rounded">/generate</code> fast · <code className="bg-nexus-cyan/10 px-1 rounded">/design</code> guided · <code className="bg-nexus-cyan/10 px-1 rounded">/edit</code> modify · <code className="bg-nexus-cyan/10 px-1 rounded">/audit</code> audit
+                            <code className="bg-nexus-cyan/10 px-1 rounded">/generate</code> create · <code className="bg-nexus-cyan/10 px-1 rounded">/edit</code> modify · <code className="bg-nexus-cyan/10 px-1 rounded">/audit</code> audit
                         </span>
                     )}
                 </div>
